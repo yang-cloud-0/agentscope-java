@@ -25,12 +25,14 @@ The two modules are independent — use either one alone.
 ### Pass an AgentCard directly
 
 ```java
-import io.a2a.spec.AgentCard;
 import io.agentscope.core.a2a.agent.A2aAgent;
+import org.a2aproject.sdk.spec.AgentCard;
+import org.a2aproject.sdk.spec.AgentInterface;
 
 AgentCard card = AgentCard.builder()
     .name("remote-translator")
-    .url("http://other-service:8080")
+    .supportedInterfaces(List.of(
+        new AgentInterface("JSONRPC", "http://other-service:8080", null, "1.0")))
     // ...
     .build();
 
@@ -47,11 +49,10 @@ Msg result = remote.call(new UserMessage("Translate to English: 你好")).block(
 ```java
 import io.agentscope.core.a2a.agent.card.WellKnownAgentCardResolver;
 
-WellKnownAgentCardResolver resolver = new WellKnownAgentCardResolver(
-    "http://127.0.0.1:8080",
-    "/.well-known/agent-card.json",
-    Map.of()
-);
+WellKnownAgentCardResolver resolver = WellKnownAgentCardResolver.builder()
+    .baseUrl("http://127.0.0.1:8080")
+    .relativeCardPath("/.well-known/agent-card.json")
+    .build();
 
 A2aAgent remote = A2aAgent.builder()
     .name("remote")
@@ -77,22 +78,23 @@ A2aAgent remote = A2aAgent.builder()
 
 ```java
 import io.agentscope.core.a2a.server.AgentScopeA2aServer;
-import io.agentscope.core.a2a.server.transport.jsonrpc.JsonRpcTransportProperties;
+import io.agentscope.core.a2a.server.transport.jsonrpc.JsonRpcTransportWrapper;
 
 ReActAgent.Builder agentBuilder = ReActAgent.builder()
     .name("backend-agent")
     .model(model);
 
-AgentScopeA2aServer server = AgentScopeA2aServer.builder()
-    .agentBuilder(agentBuilder)
-    .transportProperties(new JsonRpcTransportProperties())
+AgentScopeA2aServer server = AgentScopeA2aServer.builder(agentBuilder)
+    // Port your web server listens on; without an explicit withTransport(...) the server exposes JSON-RPC
+    .deploymentProperties(8080)
     // .agentCard(customCard)
-    // .agentRegistry(myRegistry)
+    // .withAgentRegistry(myRegistry)
     .build();
 
 // Delegate inbound requests to the transport wrapper from your web framework
-TransportWrapper wrapper = server.getTransportWrapper("JSONRPC");
-// ... Spring/Quarkus controller forwards to wrapper.handle(...)
+JsonRpcTransportWrapper wrapper =
+    server.getTransportWrapper("JSONRPC", JsonRpcTransportWrapper.class);
+// ... Spring/Quarkus controller forwards to wrapper.handleRequest(body, headers, Map.of())
 
 server.postEndpointReady();   // call after the web server is listening — triggers registration etc.
 ```
@@ -107,4 +109,4 @@ server.postEndpointReady();   // call after the web server is listening — trig
 
 ## Spring Boot Starter
 
-If you're on Spring Boot, prefer `agentscope-spring-boot-starter-a2a-server` — it auto-configures the server and controller. See [Quickstart](/dev/en/docs/quickstart).
+If you're on Spring Boot, prefer `agentscope-a2a-spring-boot-starter` — it auto-configures the server and controller. See [Quickstart](/dev/en/docs/quickstart).
